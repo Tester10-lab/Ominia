@@ -97,7 +97,10 @@ async function syncLocalToCloud(user) {
     try {
       await batch.commit();
       localStorage.removeItem(STORAGE_KEY);
-    } catch(e) { console.error('Sync failed', e); }
+    } catch(e) { 
+      console.error('Sync failed', e); 
+      showToast('Sync to cloud failed: ' + e.message, 'error');
+    }
   }
 }
 
@@ -118,15 +121,17 @@ function setupAuth() {
             events = snapshot.docs.map(doc => doc.data());
             events.forEach(scheduleReminder);
             renderAll();
-          }, err => console.error("Listen error:", err));
+          }, err => {
+            console.error("Listen error:", err);
+            showToast("Failed to sync from cloud: " + err.message, "error");
+          });
       });
     } else {
       currentUser = null;
       authBtn.textContent = 'Sign In';
       if (unsubscribeEvents) unsubscribeEvents();
       
-      events = loadEventsLocally();
-      events.forEach(scheduleReminder);
+      events = [];
       renderAll();
     }
   });
@@ -837,6 +842,12 @@ function renderUpcoming() {
 // 13. EVENT MODAL
 // ────────────────────────────────────────────────────────────────
 function openModal(dk, eventId) {
+  if (!currentUser) {
+    document.getElementById('authOverlay').classList.remove('hidden');
+    showToast('Please sign in to manage events.', 'warn');
+    return;
+  }
+
   activeDateKey = dk;
   editingId     = null;
   guestList     = [];
@@ -1000,7 +1011,8 @@ function addEvent(payload) {
   events.push(ev);
   
   if (currentUser) {
-    db.collection('users').doc(currentUser.uid).collection('events').doc(ev.id).set(ev);
+    db.collection('users').doc(currentUser.uid).collection('events').doc(ev.id).set(ev)
+      .catch(err => showToast('Error saving to cloud: ' + err.message, 'error'));
   } else {
     saveEventsLocally();
   }
@@ -1017,7 +1029,8 @@ function editEvent(id, payload) {
   events[i] = { ...events[i], ...payload, updatedAt: new Date().toISOString() };
   
   if (currentUser) {
-    db.collection('users').doc(currentUser.uid).collection('events').doc(id).update(events[i]);
+    db.collection('users').doc(currentUser.uid).collection('events').doc(id).update(events[i])
+      .catch(err => showToast('Error updating cloud: ' + err.message, 'error'));
   } else {
     saveEventsLocally();
   }
@@ -1032,7 +1045,8 @@ function delEvent(id) {
   events = events.filter(e => e.id !== id);
   
   if (currentUser) {
-    db.collection('users').doc(currentUser.uid).collection('events').doc(id).delete();
+    db.collection('users').doc(currentUser.uid).collection('events').doc(id).delete()
+      .catch(err => showToast('Error deleting from cloud: ' + err.message, 'error'));
   } else {
     saveEventsLocally();
   }
@@ -1049,7 +1063,8 @@ function dupEvent(id) {
   events.push(copy);
   
   if (currentUser) {
-    db.collection('users').doc(currentUser.uid).collection('events').doc(copy.id).set(copy);
+    db.collection('users').doc(currentUser.uid).collection('events').doc(copy.id).set(copy)
+      .catch(err => showToast('Error duplicating in cloud: ' + err.message, 'error'));
   } else {
     saveEventsLocally();
   }
@@ -1142,6 +1157,10 @@ function onDrop(e, dk) {
   e.preventDefault();
   e.currentTarget.classList.remove('mc-drag-over');
   if (!draggedId) return;
+  if (!currentUser) {
+    showToast('Please sign in to move events.', 'warn');
+    return;
+  }
   const ev = events.find(x => x.id === draggedId);
   draggedId = null;
   if (!ev || ev.date === dk) return;
