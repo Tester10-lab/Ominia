@@ -1240,9 +1240,69 @@ function buildEmpty(title, desc) {
 }
 
 // ────────────────────────────────────────────────────────────────
+// DATA EXPORT & IMPORT
+// ────────────────────────────────────────────────────────────────
+function exportEvents() {
+  if (!currentUser) {
+    showToast('Please sign in to export data.', 'warn');
+    return;
+  }
+  if (!events.length) {
+    showToast('No events to export.', 'info');
+    return;
+  }
+  const data = JSON.stringify(events, null, 2);
+  const blob = new Blob([data], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `ominia-events-export-${dateKey(new Date())}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('Export successful!', 'success');
+}
+
+function handleImportFile(e) {
+  if (!currentUser) {
+    showToast('Please sign in to import data.', 'warn');
+    return;
+  }
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async function(evData) {
+    try {
+      const imported = JSON.parse(evData.target.result);
+      if (!Array.isArray(imported)) throw new Error('Invalid format');
+      
+      const batch = db.batch();
+      let count = 0;
+      imported.forEach(ev => {
+        ev.id = crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        const docRef = db.collection('users').doc(currentUser.uid).collection('events').doc(ev.id);
+        batch.set(docRef, ev);
+        count++;
+      });
+      await batch.commit();
+      showToast(`Imported ${count} events successfully!`, 'success');
+    } catch(err) {
+      console.error(err);
+      showToast('Failed to parse or import data file.', 'error');
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+}
+
+// ────────────────────────────────────────────────────────────────
 // 22. EVENT LISTENERS
 // ────────────────────────────────────────────────────────────────
 function initListeners() {
+  document.getElementById('exportBtn')?.addEventListener('click', exportEvents);
+  const importFile = document.getElementById('importFile');
+  document.getElementById('importBtn')?.addEventListener('click', () => importFile?.click());
+  importFile?.addEventListener('change', handleImportFile);
+
   // Calendar navigation
   document.getElementById('prevBtn').addEventListener('click', navPrev);
   document.getElementById('nextBtn').addEventListener('click', navNext);
