@@ -51,58 +51,11 @@ const auth = firebase.auth();
 let currentUser = null;
 let unsubscribeEvents = null;
 
-function loadEventsLocally() {
-  try {
-    const raw = localStorage.getItem(OLD_KEY);
-    if (raw) {
-      const old = JSON.parse(raw);
-      const migrated = old.map(e => buildEvent({
-        ...e,
-        time: e.time || '09:00',
-        endTime: e.time || '10:00',
-        category: e.category || 'Other',
-        color: CAT_COLORS[e.category] || '#6366f1',
-        priority: e.priority || 'Medium',
-      }));
-      localStorage.removeItem(OLD_KEY);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
-      return migrated;
-    }
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) return JSON.parse(stored);
-    const samples = buildSampleEvents();
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(samples));
-    return samples;
-  } catch (err) {
-    return [];
-  }
-}
 
-function saveEventsLocally() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
-  } catch (err) {
-    showToast('Storage limit reached.', 'error');
-  }
-}
 
-async function syncLocalToCloud(user) {
-  const local = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-  if (local.length > 0) {
-    const batch = db.batch();
-    local.forEach(ev => {
-      const docRef = db.collection('users').doc(user.uid).collection('events').doc(ev.id);
-      batch.set(docRef, ev);
-    });
-    try {
-      await batch.commit();
-      localStorage.removeItem(STORAGE_KEY);
-    } catch(e) { 
-      console.error('Sync failed', e); 
-      showToast('Sync to cloud failed: ' + e.message, 'error');
-    }
-  }
-}
+
+
+
 
 function setupAuth() {
   const authBtn = document.getElementById('authBtn');
@@ -114,18 +67,16 @@ function setupAuth() {
       authBtn.textContent = 'Sign Out';
       authOverlay.classList.add('hidden');
       
-      syncLocalToCloud(user).then(() => {
-        if (unsubscribeEvents) unsubscribeEvents();
-        unsubscribeEvents = db.collection('users').doc(user.uid).collection('events')
-          .onSnapshot(snapshot => {
-            events = snapshot.docs.map(doc => doc.data());
-            events.forEach(scheduleReminder);
-            renderAll();
-          }, err => {
-            console.error("Listen error:", err);
-            showToast("Failed to sync from cloud: " + err.message, "error");
-          });
-      });
+      if (unsubscribeEvents) unsubscribeEvents();
+      unsubscribeEvents = db.collection('users').doc(user.uid).collection('events')
+        .onSnapshot(snapshot => {
+          events = snapshot.docs.map(doc => doc.data());
+          events.forEach(scheduleReminder);
+          renderAll();
+        }, err => {
+          console.error("Listen error:", err);
+          showToast("Failed to sync from cloud: " + err.message, "error");
+        });
     } else {
       currentUser = null;
       authBtn.textContent = 'Sign In';
@@ -154,16 +105,7 @@ function setupAuth() {
   });
 }
 
-function buildSampleEvents() {
-  const today    = dateKey(new Date());
-  const tomorrow = dateKey(addDays(new Date(), 1));
-  const dayAfter = dateKey(addDays(new Date(), 3));
-  return [
-    buildEvent({ title: 'Team Kickoff Meeting',   date: today,    time: '09:00', endTime: '10:00', category: 'Meeting',     priority: 'High',   color: '#6366f1', venue: 'Conference Room A', organizer: 'OMINIA Team',    notes: 'Welcome to OMINIA Event Planner! Tap any event to edit it, or use the + button to add new ones.' }),
-    buildEvent({ title: 'Product Design Workshop', date: tomorrow, time: '14:00', endTime: '16:30', category: 'Workshop',    priority: 'Medium', color: '#8b5cf6', venue: 'Innovation Lab',    organizer: 'Design Team',    notes: 'Bring your laptop and wireframes.' }),
-    buildEvent({ title: 'Annual Sports Day',       date: dayAfter, time: '08:00', endTime: '18:00', category: 'Competition', priority: 'High',   color: '#f59e0b', venue: 'University Field',  organizer: 'Sports Committee' }),
-  ];
-}
+
 
 // ────────────────────────────────────────────────────────────────
 // 4. DATE UTILITIES
@@ -1013,8 +955,6 @@ function addEvent(payload) {
   if (currentUser) {
     db.collection('users').doc(currentUser.uid).collection('events').doc(ev.id).set(ev)
       .catch(err => showToast('Error saving to cloud: ' + err.message, 'error'));
-  } else {
-    saveEventsLocally();
   }
   
   scheduleReminder(ev);
@@ -1031,8 +971,6 @@ function editEvent(id, payload) {
   if (currentUser) {
     db.collection('users').doc(currentUser.uid).collection('events').doc(id).update(events[i])
       .catch(err => showToast('Error updating cloud: ' + err.message, 'error'));
-  } else {
-    saveEventsLocally();
   }
   
   scheduleReminder(events[i]);
@@ -1047,8 +985,6 @@ function delEvent(id) {
   if (currentUser) {
     db.collection('users').doc(currentUser.uid).collection('events').doc(id).delete()
       .catch(err => showToast('Error deleting from cloud: ' + err.message, 'error'));
-  } else {
-    saveEventsLocally();
   }
   
   renderAll();
@@ -1065,8 +1001,6 @@ function dupEvent(id) {
   if (currentUser) {
     db.collection('users').doc(currentUser.uid).collection('events').doc(copy.id).set(copy)
       .catch(err => showToast('Error duplicating in cloud: ' + err.message, 'error'));
-  } else {
-    saveEventsLocally();
   }
   
   renderAll();
