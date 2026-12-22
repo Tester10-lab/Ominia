@@ -2,7 +2,7 @@
 
 <img src="https://img.shields.io/badge/OMINIA-Event%20Planner-6366f1?style=for-the-badge&logo=calendar&logoColor=white" alt="OMINIA Event Planner" />
 
-# OMINIA Event Planner
+# Event Planner
 
 **A premium, mobile-first event management and calendar application.**  
 Plan, organise, and manage events beautifully — right in your browser. No installation required.
